@@ -2,12 +2,12 @@
   "version": 2,
   "builds": [
     {
-      "src": "api/index.py",
+      "src": "api/app/index.py",
       "use": "@vercel/python",
       "config": { "includeFiles": "app.py" }
     }
   ],
   "routes": [
-    { "src": "/(.*)", "dest": "api/index.py" }
+    { "src": "/(.*)", "dest": "api/app/index.py" }
   ]
 }
