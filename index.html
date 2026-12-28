@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>生意教練</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; height: 100vh; display: flex; }
+  .sidebar { width: 210px; background: #1e293b; padding: 12px; overflow-y: auto; }
+  .field { margin-bottom: 10px; }
+  .field label { display: block; font-size: 11px; color: #94a3b8; margin-bottom: 3px; }
+  .field input, .field select { width: 100%; padding: 6px; background: #0f172a; border: 1px solid #334155; border-radius: 6px; color: #e2e8f0; font-size: 12px; }
+  #upgrade-btn { width: 100%; margin-top: 8px; padding: 10px; background: #10b981; border: none; border-radius: 6px; color: #fff; font-weight: 700; cursor: pointer; }
+  main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  header { padding: 12px; background: #1e293b; font-weight: 700; border-bottom: 1px solid #334155; }
+  #messages { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .msg { max-width: 85%; padding: 10px 12px; border-radius: 10px; font-size: 14px; white-space: pre-wrap; line-height: 1.5; }
+  .user { align-self: flex-end; background: #3b82f6; color: #fff; }
+  .assistant { align-self: flex-start; background: #1e293b; border: 1px solid #334155; }
+  .input-row { padding: 10px; display: flex; gap: 6px; background: #1e293b; border-top: 1px solid #334155; }
+  #input { flex: 1; padding: 10px; background: #0f172a; border: 1px solid #334155; border-radius: 8px; color: #e2e8f0; }
+  #send { padding: 10px 16px; background: #3b82f6; border: none; border-radius: 8px; color: #fff; font-weight: 600; }
+</style>
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="field">
+      <label>生意類型</label>
+      <input id="business_type" placeholder="餐廳/網店">
+    </div>
+    <div class="field">
+      <label>階段</label>
+      <select id="stage">
+        <option value="">-- 選擇 --</option>
+        <option value="idea">Idea</option>
+        <option value="startup">初創</option>
+        <option value="growing">成長</option>
+        <option value="mature">成熟</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>現金 HK$</label>
+      <input id="cash" type="number" placeholder="例如 50000">
+    </div>
+    <div class="field">
+      <label>每月固定成本 HK$</label>
+      <input id="fixed_cost" type="number" placeholder="例如 20000">
+    </div>
+    <div style="margin-top:12px;font-size:12px" id="plan-status">載入中...</div>
+    <button id="upgrade-btn">升級 Pro — HK$48/月</button>
+  </aside>
+  <main>
+    <header>💼 生意教練</header>
+    <div id="messages"></div>
+    <div class="input-row">
+      <input id="input" placeholder="同教練傾偈..." autofocus>
+      <button id="send">發送</button>
+    </div>
+  </main>
+<script>
+  // 之後有 Stripe 付款連結就貼落呢度，現在暫時用 #
+  const PAYMENT_LINK = "#";
+
+  const OPENROUTER_KEY = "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";
+  const MODEL = "google/gemini-2.0-flash-exp:free";
+  const FREE_LIMIT = 5;
+
+  const msgs = document.getElementById("messages");
+  const input = document.getElementById("input");
+  const sendBtn = document.getElementById("send");
+
+  // 付款返回自動解鎖 Pro
+  if (new URLSearchParams(location.search).get("paid") === "1") {
+    localStorage.setItem("isPro", "1");
+  }
+
+  function isPro() { return localStorage.getItem("isPro") === "1"; }
+
+  function updatePlan() {
+    document.getElementById("plan-status").textContent = isPro() ? "✅ Pro（無限用）" : "免費版（每月 5 句）";
+    const btn = document.getElementById("upgrade-btn");
+    btn.textContent = isPro() ? "已開通 Pro" : "升級 Pro — HK$48/月";
+    btn.onclick = () => {
+      if (isPro()) return;
+      if (PAYMENT_LINK === "#" || !PAYMENT_LINK) {
+        alert("付款連結設定中，稍後開放升級。");
+      } else {
+        location.href = PAYMENT_LINK;
+      }
+    };
+  }
+  updatePlan();
+
+  function getCount() {
+    const ym = new Date().toISOString().slice(0, 7);
+    const u = JSON.parse(localStorage.getItem("usage") || "{}");
+    if (u.month !== ym) return 0;
+    return u.count || 0;
+  }
+
+  function addCount() {
+    const ym = new Date().toISOString().slice(0, 7);
+    localStorage.setItem("usage", JSON.stringify({ month: ym, count: getCount() + 1 }));
+  }
+
+  function addMsg(role, text) {
+    const d = document.createElement("div");
+    d.className = "msg " + role;
+    d.textContent = text;
+    msgs.appendChild(d);
+    msgs.scrollTop = msgs.scrollHeight;
+    return d;
+  }
+
+  async function send() {
+    const text = input.value.trim();
+    if (!text) return;
+
+    if (!isPro() && getCount() >= FREE_LIMIT) {
+      addMsg("assistant", "🔒 免費 5 句用完，請撳左邊升級 Pro（HK$48/月）");
+      return;
+    }
+
+    input.value = "";
+    addMsg("user", text);
+    const typing = addMsg("assistant", "思考中...");
+    sendBtn.disabled = true;
+    if (!isPro()) addCount();
+
+    const bt = document.getElementById("business_type").value || "未設定";
+    const st = document.getElementById("stage").value || "未設定";
+    const cash = document.getElementById("cash").value || 0;
+    const fc = document.getElementById("fixed_cost").value || 0;
+
+    const context = `生意類型：${bt}，階段：${st}，現金：HK$${cash}，每月固定成本：HK$${fc}`;
+
+    try {
+      const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": "Bearer " + OPENROUTER_KEY
+        },
+        body: JSON.stringify({
+          model: MODEL,
+          messages: [
+            { role: "system", content: "你係香港中小企 AI 商業教練，用廣東話短句直接答，每次 ≤120 字，用實際數字。用戶資料：" + context },
+            { role: "user", content: text }
+          ]
+        })
+      });
+      const data = await res.json();
+      typing.textContent = data.choices?.[0]?.message?.content || ("錯誤：" + JSON.stringify(data));
+    } catch (e) {
+      typing.textContent = "錯誤：" + e.message;
+    } finally {
+      sendBtn.disabled = false;
+      input.focus();
+    }
+  }
+
+  sendBtn.onclick = send;
+  input.addEventListener("keydown", e => {
+    if (e.key === "Enter") send();
+  });
+</script>
+</body>
+</html>
