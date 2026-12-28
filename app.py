@@ -8,14 +8,19 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 from openai import OpenAI
 
-# ==== 基本設定（鎖匙全部由環境變數讀取，唔寫死）====
-client = OpenAI()
-stripe.api_key = os.environ.get("STRIPE_SECRET_KEY", "")
+# ==== 改用 OpenRouter（免費模型）====
+client = OpenAI(
+    api_key=os.environ.get("OPENROUTER_API_KEY", "not-set"),
+    base_url="https://openrouter.ai/api/v1",
+)
 
+stripe.api_key = os.environ.get("STRIPE_SECRET_KEY", "")
 PRODUCT_ID = "prod_VtOSGoKJAJDTjr"
 WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "")
 FRONTEND_URL = os.environ.get("RENDER_EXTERNAL_URL", "http://localhost:8000")
 FREE_MONTHLY_LIMIT = 5
+
+MODEL_NAME = "google/gemini-2.0-flash-exp:free"
 
 DATA_FILE = Path("data.json")
 DATA = json.loads(DATA_FILE.read_text()) if DATA_FILE.exists() else {"users": {}, "history": {}}
@@ -108,7 +113,7 @@ def coach(user_id: str, message: str, history: list, user_data: dict) -> str:
         {"role": "user", "content": message},
     ]
     resp = client.chat.completions.create(
-        model="gpt-4o-mini", messages=messages, tools=TOOLS, tool_choice="auto"
+        model=MODEL_NAME, messages=messages, tools=TOOLS, tool_choice="auto"
     )
     msg = resp.choices[0].message
     if msg.tool_calls:
@@ -133,7 +138,7 @@ def coach(user_id: str, message: str, history: list, user_data: dict) -> str:
                 "content": json.dumps(result, ensure_ascii=False),
             })
         messages += [assistant_msg, *tool_results]
-        resp = client.chat.completions.create(model="gpt-4o-mini", messages=messages)
+        resp = client.chat.completions.create(model=MODEL_NAME, messages=messages)
         msg = resp.choices[0].message
     return msg.content or ""
 
