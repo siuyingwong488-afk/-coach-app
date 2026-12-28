@@ -5,9 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>生意教練</title>
 <link rel="manifest" href="manifest.json">
-<script>
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
-</script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; }
@@ -85,9 +82,17 @@
 <script>
   const PAYMENT_LINK = "#";
   const OPENROUTER_KEY = "sk-or-v1-" + "caccca97501971804e064ce409969cf06917ee18f7676d5201f60052a91f8c68";
-  const MODEL = "google/gemini-2.0-flash-exp:free";
-  const FREE_LIMIT = 5;
 
+  const MODELS = [
+    "openrouter/free",
+    "deepseek/deepseek-chat-v3-0324:free",
+    "meta-llama/llama-3.3-70b-instruct:free",
+    "google/gemma-3-27b-it:free",
+    "qwen/qwen-2.5-72b-instruct:free",
+    "mistralai/mistral-small-3.1-24b-instruct:free"
+  ];
+
+  const FREE_LIMIT = 5;
   const msgs = document.getElementById("messages");
   const input = document.getElementById("input");
   const sendBtn = document.getElementById("send");
@@ -129,9 +134,44 @@
     return d;
   }
 
+  async function callAI(systemPrompt, userText) {
+    let lastErr = "";
+    for (const model of MODELS) {
+      try {
+        const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+          method: "POST",
+          cache: "no-store",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": "Bearer " + OPENROUTER_KEY,
+            "HTTP-Referer": location.origin,
+            "X-Title": "Business Coach"
+          },
+          body: JSON.stringify({
+            model: model,
+            messages: [
+              { role: "system", content: systemPrompt },
+              { role: "user", content: userText }
+            ]
+          })
+        });
+        const data = await res.json();
+        const content = data.choices?.[0]?.message?.content;
+        if (res.ok && content) {
+          return content;
+        }
+        lastErr = `${model} -> ` + (data.error?.message || JSON.stringify(data));
+      } catch (e) {
+        lastErr = `${model} -> ` + e.message;
+      }
+    }
+    return "錯誤：" + lastErr;
+  }
+
   async function send() {
     const text = input.value.trim();
     if (!text) return;
+
     if (!isPro() && getCount() >= FREE_LIMIT) {
       addMsg("assistant", "🔒 免費 5 句用完，請撳上面「你嘅生意檔案」升級 Pro（HK$48/月）");
       document.querySelector("details").open = true;
@@ -144,38 +184,22 @@
     sendBtn.disabled = true;
     if (!isPro()) addCount();
 
-    const bt = business_type.value || "未設定";
-    const st = stage.value || "未設定";
-    const cashv = cash.value || 0;
-    const fcv = fixed_cost.value || 0;
+    const bt = document.getElementById("business_type").value || "未設定";
+    const st = document.getElementById("stage").value || "未設定";
+    const cashv = document.getElementById("cash").value || 0;
+    const fcv = document.getElementById("fixed_cost").value || 0;
 
-    try {
-      const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": "Bearer " + OPENROUTER_KEY
-        },
-        body: JSON.stringify({
-          model: MODEL,
-          messages: [
-            { role: "system", content: `你係香港中小企 AI 商業教練，用廣東話短句直接答，≤120字，用實際數字。用戶資料：生意類型${bt}，階段${st}，現金HK$${cashv}，月成本HK$${fcv}` },
-            { role: "user", content: text }
-          ]
-        })
-      });
-      const data = await res.json();
-      typing.textContent = data.choices?.[0]?.message?.content || ("錯誤：" + JSON.stringify(data));
-    } catch (e) {
-      typing.textContent = "錯誤：" + e.message;
-    } finally {
-      sendBtn.disabled = false;
-      input.focus();
-    }
+    const sys = `你係香港中小企 AI 商業教練，用廣東話短句直接答，≤120字，用實際數字。用戶資料：生意類型${bt}，階段${st}，現金HK$${cashv}，月成本HK$${fcv}`;
+
+    typing.textContent = await callAI(sys, text);
+    sendBtn.disabled = false;
+    input.focus();
   }
 
   sendBtn.onclick = send;
-  input.addEventListener("keydown", e => { if (e.key === "Enter") send(); });
+  input.addEventListener("keydown", e => {
+    if (e.key === "Enter") send();
+  });
 </script>
 </body>
 </html>
