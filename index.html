@@ -25,7 +25,7 @@
   .field.full { grid-column: 1 / -1; }
   .field label { font-size: 11px; color: #94a3b8; margin-bottom: 3px; }
   .field input, .field select { width: 100%; padding: 8px; background: #0f172a; border: 1px solid #334155; border-radius: 6px; color: #e2e8f0; font-size: 13px; }
-  #upgrade-btn { width: 100%; padding: 10px; background: #10b981; border: none; border-radius: 6px; color: #fff; font-weight: 700; font-size: 13px; }
+  #upgrade-btn { width: 100%; padding: 10px; background: #10b981; border: none; border-radius: 6px; color: #fff; font-weight: 700; font-size: 13px; cursor: pointer; }
 
   header { padding: 10px 14px; background: #1e293b; font-weight: 700; border-bottom: 1px solid #334155; display: flex; justify-content: space-between; align-items: center; flex-shrink: 0; }
   #plan-status { font-size: 11px; color: #94a3b8; font-weight: normal; }
@@ -87,7 +87,9 @@
   </div>
 
 <script>
-  const PAYMENT_LINK = "#";
+  // 客人撳升級會跳去你 WhatsApp
+  const PAYMENT_LINK = "https://wa.me/85265148648?text=" + encodeURIComponent("你好，我想升級「生意教練」Pro（HK$48/月）");
+
   const OPENROUTER_KEY = "sk-or-v1-" + "caccca97501971804e064ce409969cf06917ee18f7676d5201f60052a91f8c68";
 
   const MODELS = [
@@ -116,8 +118,7 @@
     btn.textContent = isPro() ? "已開通 Pro" : "升級 Pro — HK$48/月";
     btn.onclick = () => {
       if (isPro()) return;
-      if (PAYMENT_LINK === "#") alert("付款連結設定中，稍後開放升級。");
-      else location.href = PAYMENT_LINK;
+      location.href = PAYMENT_LINK;
     };
   }
   updatePlan();
@@ -180,7 +181,7 @@
     if (!text) return;
 
     if (!isPro() && getCount() >= FREE_LIMIT) {
-      addMsg("assistant", "🔒 免費 5 句用完，請撳上面「你嘅生意檔案」升級 Pro（HK$48/月）");
+      addMsg("assistant", "🔒 免費 5 句用完，請撳上面「你嘅生意檔案」再撳「升級 Pro」（HK$48/月）");
       document.querySelector("details").open = true;
       return;
     }
